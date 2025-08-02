@@ -1,7 +1,7 @@
 {
-  "name": "mcp-turso-cloud",
-  "version": "0.0.4",
-  "description": "MCP server for integrating Turso with LLMs",
+  "name": "@diegofornalha/mcp-turso-cloud",
+  "version": "1.2.0",
+  "description": "MCP server for Turso Database with enhanced sync and documentation features (Fork from context-engineering-intro)",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -34,9 +34,35 @@
     "ai",
     "vector-database",
     "embeddings",
-    "similarity-search"
+    "similarity-search",
+    "sync",
+    "documentation",
+    "clusters",
+    "smart-sync",
+    "context-engineering",
+    "fork",
+    "performance",
+    "diagnostics"
   ],
-  "author": "Scott Spence",
+  "author": {
+    "name": "Diego Fornalha",
+    "email": "diegofornalha@gmail.com",
+    "url": "https://github.com/diegofornalha"
+  },
+  "contributors": [
+    {
+      "name": "Scott Spence",
+      "url": "https://github.com/spences10"
+    }
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/diegofornalha/mcp-turso-cloud.git"
+  },
+  "homepage": "https://github.com/diegofornalha/mcp-turso-cloud",
+  "bugs": {
+    "url": "https://github.com/diegofornalha/mcp-turso-cloud/issues"
+  },
   "license": "MIT",
   "devDependencies": {
     "@changesets/cli": "^2.29.5",
