@@ -28,5 +28,13 @@ export interface DatabaseContext {
 	currentDatabase?: string;
 }
 
+// Database tool response type
+export interface DatabaseTool {
+	rows: Record<string, unknown>[];
+	columns: string[];
+	rowsAffected: number;
+	lastInsertRowid?: string;
+}
+
 // Re-export types from @libsql/client for consistency
 export { IntMode, ResultSet };

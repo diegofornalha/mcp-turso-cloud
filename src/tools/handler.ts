@@ -216,6 +216,134 @@ export function register_tools(server: Server): void {
 					required: ['table', 'vector_column', 'query_vector'],
 				},
 			},
+
+			// Memory System Tools (Migrated from mcp-turso)
+			{
+				name: 'add_conversation',
+				description: 'Add a conversation to memory',
+				inputSchema: {
+					type: 'object',
+					properties: {
+						session_id: {
+							type: 'string',
+							description: 'Session identifier',
+						},
+						user_id: {
+							type: 'string',
+							description: 'User identifier (optional)',
+						},
+						message: {
+							type: 'string',
+							description: 'User message',
+						},
+						response: {
+							type: 'string',
+							description: 'AI response (optional)',
+						},
+						context: {
+							type: 'string',
+							description: 'Additional context (optional)',
+						},
+						database: {
+							type: 'string',
+							description: 'Database name (optional, uses context if not provided)',
+						},
+					},
+					required: ['session_id', 'message'],
+				},
+			},
+			{
+				name: 'get_conversations',
+				description: 'Get conversations from memory',
+				inputSchema: {
+					type: 'object',
+					properties: {
+						session_id: {
+							type: 'string',
+							description: 'Session identifier (optional)',
+						},
+						limit: {
+							type: 'number',
+							description: 'Number of conversations to retrieve (optional)',
+						},
+						database: {
+							type: 'string',
+							description: 'Database name (optional, uses context if not provided)',
+						},
+					},
+					required: [],
+				},
+			},
+			{
+				name: 'add_knowledge',
+				description: 'Add knowledge to the knowledge base',
+				inputSchema: {
+					type: 'object',
+					properties: {
+						topic: {
+							type: 'string',
+							description: 'Knowledge topic',
+						},
+						content: {
+							type: 'string',
+							description: 'Knowledge content',
+						},
+						source: {
+							type: 'string',
+							description: 'Source of knowledge (optional)',
+						},
+						tags: {
+							type: 'string',
+							description: 'Comma-separated tags (optional)',
+						},
+						database: {
+							type: 'string',
+							description: 'Database name (optional, uses context if not provided)',
+						},
+					},
+					required: ['topic', 'content'],
+				},
+			},
+			{
+				name: 'search_knowledge',
+				description: 'Search knowledge base',
+				inputSchema: {
+					type: 'object',
+					properties: {
+						query: {
+							type: 'string',
+							description: 'Search query',
+						},
+						tags: {
+							type: 'string',
+							description: 'Filter by tags (optional)',
+						},
+						limit: {
+							type: 'number',
+							description: 'Number of results (optional)',
+						},
+						database: {
+							type: 'string',
+							description: 'Database name (optional, uses context if not provided)',
+						},
+					},
+					required: ['query'],
+				},
+			},
+			{
+				name: 'setup_memory_tables',
+				description: 'Setup memory system tables (conversations and knowledge_base)',
+				inputSchema: {
+					type: 'object',
+					properties: {
+						database: {
+							type: 'string',
+							description: 'Database name (optional, uses context if not provided)',
+						},
+					},
+					required: [],
+				},
+			},
 		],
 	}));
 
@@ -574,6 +702,324 @@ export function register_tools(server: Server): void {
 									vector_column,
 									query_vector,
 									results: formatted_result,
+								},
+								null,
+								2,
+							),
+						},
+					],
+				};
+			}
+
+			// Memory System Tools
+
+			// Handle setup_memory_tables tool
+			if (request.params.name === 'setup_memory_tables') {
+				const { database } = request.params.arguments as {
+					database?: string;
+				};
+
+				const database_name = resolve_database_name(database);
+
+				// Update context if database is explicitly provided
+				if (database) {
+					set_current_database(database);
+				}
+
+				// Create conversations table
+				const conversations_table_query = `
+					CREATE TABLE IF NOT EXISTS conversations (
+						id INTEGER PRIMARY KEY AUTOINCREMENT,
+						session_id TEXT NOT NULL,
+						user_id TEXT,
+						message TEXT NOT NULL,
+						response TEXT,
+						context TEXT,
+						timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+					)
+				`;
+
+				// Create knowledge_base table
+				const knowledge_table_query = `
+					CREATE TABLE IF NOT EXISTS knowledge_base (
+						id INTEGER PRIMARY KEY AUTOINCREMENT,
+						topic TEXT NOT NULL,
+						content TEXT NOT NULL,
+						source TEXT,
+						tags TEXT,
+						priority INTEGER DEFAULT 1,
+						created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+						updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+					)
+				`;
+
+				await database_client.execute_query(database_name, conversations_table_query);
+				await database_client.execute_query(database_name, knowledge_table_query);
+
+				return {
+					content: [
+						{
+							type: 'text',
+							text: JSON.stringify(
+								{
+									success: true,
+									database: database_name,
+									message: 'Memory system tables created successfully',
+									tables: ['conversations', 'knowledge_base'],
+								},
+								null,
+								2,
+							),
+						},
+					],
+				};
+			}
+
+			// Handle add_conversation tool
+			if (request.params.name === 'add_conversation') {
+				const {
+					session_id,
+					user_id,
+					message,
+					response,
+					context,
+					database,
+				} = request.params.arguments as {
+					session_id: string;
+					user_id?: string;
+					message: string;
+					response?: string;
+					context?: string;
+					database?: string;
+				};
+
+				const database_name = resolve_database_name(database);
+
+				// Update context if database is explicitly provided
+				if (database) {
+					set_current_database(database);
+				}
+
+				const insert_query = `
+					INSERT INTO conversations (session_id, user_id, message, response, context)
+					VALUES (?, ?, ?, ?, ?)
+				`;
+
+				const params = {
+					1: session_id,
+					2: user_id || null,
+					3: message,
+					4: response || null,
+					5: context || null,
+				};
+
+				const result = await database_client.execute_query(
+					database_name,
+					insert_query,
+					params,
+				);
+
+				return {
+					content: [
+						{
+							type: 'text',
+							text: JSON.stringify(
+								{
+									success: true,
+									database: database_name,
+									conversation_id: result.lastInsertRowid,
+									message: 'Conversation added successfully',
+								},
+								null,
+								2,
+							),
+						},
+					],
+				};
+			}
+
+			// Handle get_conversations tool
+			if (request.params.name === 'get_conversations') {
+				const {
+					session_id,
+					limit,
+					database,
+				} = request.params.arguments as {
+					session_id?: string;
+					limit?: number;
+					database?: string;
+				};
+
+				const database_name = resolve_database_name(database);
+
+				// Update context if database is explicitly provided
+				if (database) {
+					set_current_database(database);
+				}
+
+				let query = 'SELECT * FROM conversations';
+				const params: Record<string, any> = {};
+				let param_count = 0;
+
+				if (session_id) {
+					param_count++;
+					query += ` WHERE session_id = ?`;
+					params[param_count] = session_id;
+				}
+
+				query += ' ORDER BY timestamp DESC';
+
+				if (limit) {
+					param_count++;
+					query += ' LIMIT ?';
+					params[param_count] = limit;
+				}
+
+				const result = await database_client.execute_query(
+					database_name,
+					query,
+					params,
+				);
+
+				return {
+					content: [
+						{
+							type: 'text',
+							text: JSON.stringify(
+								{
+									database: database_name,
+									conversations: result.rows,
+									total: result.rows.length,
+								},
+								null,
+								2,
+							),
+						},
+					],
+				};
+			}
+
+			// Handle add_knowledge tool
+			if (request.params.name === 'add_knowledge') {
+				const {
+					topic,
+					content,
+					source,
+					tags,
+					database,
+				} = request.params.arguments as {
+					topic: string;
+					content: string;
+					source?: string;
+					tags?: string;
+					database?: string;
+				};
+
+				const database_name = resolve_database_name(database);
+
+				// Update context if database is explicitly provided
+				if (database) {
+					set_current_database(database);
+				}
+
+				const insert_query = `
+					INSERT INTO knowledge_base (topic, content, source, tags)
+					VALUES (?, ?, ?, ?)
+				`;
+
+				const params = {
+					1: topic,
+					2: content,
+					3: source || null,
+					4: tags || null,
+				};
+
+				const result = await database_client.execute_query(
+					database_name,
+					insert_query,
+					params,
+				);
+
+				return {
+					content: [
+						{
+							type: 'text',
+							text: JSON.stringify(
+								{
+									success: true,
+									database: database_name,
+									knowledge_id: result.lastInsertRowid,
+									message: 'Knowledge added successfully',
+								},
+								null,
+								2,
+							),
+						},
+					],
+				};
+			}
+
+			// Handle search_knowledge tool
+			if (request.params.name === 'search_knowledge') {
+				const {
+					query,
+					tags,
+					limit,
+					database,
+				} = request.params.arguments as {
+					query: string;
+					tags?: string;
+					limit?: number;
+					database?: string;
+				};
+
+				const database_name = resolve_database_name(database);
+
+				// Update context if database is explicitly provided
+				if (database) {
+					set_current_database(database);
+				}
+
+				let search_query = `
+					SELECT * FROM knowledge_base 
+					WHERE topic LIKE ? OR content LIKE ?
+				`;
+				const params: Record<string, any> = {
+					1: `%${query}%`,
+					2: `%${query}%`,
+				};
+				let param_count = 2;
+
+				if (tags) {
+					param_count++;
+					search_query += ' AND tags LIKE ?';
+					params[param_count] = `%${tags}%`;
+				}
+
+				search_query += ' ORDER BY priority DESC, created_at DESC';
+
+				if (limit) {
+					param_count++;
+					search_query += ' LIMIT ?';
+					params[param_count] = limit;
+				}
+
+				const result = await database_client.execute_query(
+					database_name,
+					search_query,
+					params,
+				);
+
+				return {
+					content: [
+						{
+							type: 'text',
+							text: JSON.stringify(
+								{
+									database: database_name,
+									query,
+									results: result.rows,
+									total: result.rows.length,
 								},
 								null,
 								2,
